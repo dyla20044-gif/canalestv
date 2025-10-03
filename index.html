@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📺 Canales Públicos MX - IPTV Web</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+    
+    <style>
+        /* CSS: Tema Oscuro (Negro) y Rojo (Estilo moderno) */
+        :root {
+            --color-primary: #E50914; /* Rojo vibrante */
+            --color-background: #121212; /* Negro muy oscuro */
+            --color-surface: #1E1E1E; /* Superficies un poco más claras */
+            --color-text: #FFFFFF;
+            --color-secondary-text: #B0B0B0;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            background-color: var(--color-background);
+            color: var(--color-text);
+            overflow: hidden; /* Evitar scroll en el body */
+        }
+
+        #sidebar {
+            width: 300px;
+            background-color: var(--color-surface);
+            overflow-y: auto;
+            border-right: 2px solid var(--color-primary);
+            flex-shrink: 0; /* No encoger */
+        }
+
+        #main-content {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #header {
+            padding: 15px 20px;
+            background-color: var(--color-surface);
+            border-bottom: 1px solid #333;
+            text-align: center;
+        }
+
+        #header h1 {
+            margin: 0;
+            font-size: 1.5em;
+            color: var(--color-primary);
+        }
+
+        #player-container {
+            flex-grow: 1;
+            background-color: black;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #video-player {
+            width: 100%;
+            height: 100%;
+            max-height: 100%;
+            object-fit: contain; /* Asegura que el video se vea completo sin cortar */
+        }
+
+        .channel-item {
+            padding: 12px 20px;
+            cursor: pointer;
+            border-bottom: 1px solid #333;
+            transition: background-color 0.2s, color 0.2s;
+            font-size: 0.95em;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .channel-item:hover {
+            background-color: #333;
+        }
+
+        .channel-item.active {
+            background-color: var(--color-primary);
+            color: var(--color-text);
+            font-weight: bold;
+        }
+
+        .channel-item.active:hover {
+            background-color: var(--color-primary); /* Mantiene el color al hacer hover en el activo */
+        }
+
+        .channel-info {
+            color: var(--color-secondary-text);
+            font-size: 0.8em;
+        }
+        
+        .channel-item.active .channel-info {
+            color: var(--color-text);
+        }
+
+        #current-channel-name {
+            padding: 15px 20px;
+            background-color: var(--color-surface);
+            color: var(--color-primary);
+            font-size: 1.2em;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        /* Responsive design para pantallas pequeñas */
+        @media (max-width: 800px) {
+            body {
+                flex-direction: column;
+            }
+            #sidebar {
+                width: 100%;
+                height: 30vh; 
+                min-height: 150px;
+                order: 2; /* Mueve la lista abajo en móviles */
+                border-right: none;
+                border-top: 2px solid var(--color-primary);
+            }
+            #main-content {
+                order: 1;
+                height: 70vh;
+            }
+        }
+    </style>
+</head>
+<body>
+    
+    <div id="sidebar">
+        <div id="header">
+            <h1>CANALES MX</h1>
+        </div>
+        <div id="channel-list-container">
+            </div>
+    </div>
+
+    <div id="main-content">
+        <div id="current-channel-name">Selecciona un canal para comenzar...</div>
+        <div id="player-container">
+            <video id="video-player" controls autoplay></video>
+        </div>
+    </div>
+
+    <script>
+        // DATOS DE LOS CANALES PROCESADOS DE TU ARCHIVO mx.m3u
+        // Se excluyeron los canales marcados como [Geo-blocked] o [Not 24/7] para una mejor experiencia.
+        const channels = [
+            { name: "8NTV", url: "https://60417ddeaf0d9.streamlock.net/ntv/videontv/playlist.m3u8" },
+            { name: "15TV", url: "https://cdn.fastocloud.com/leonel.m3u8" },
+            { name: "15tv Sabinas (XHSDD-TDT)", url: "https://hls.gvstream.live/telesistemas/15tv.stream/playlist.m3u8" },
+            { name: "ADN 40", url: "https://mdstrm.com/live-stream-playlist/60b578b060947317de7b57ac.m3u8" },
+            { name: "Afizzionados", url: "https://linear-348.frequency.stream/mt/studio/348/hls/master/playlist.m3u8" },
+            { name: "Alcance TV", url: "https://5bf8041cb3fed.streamlock.net/AlcanceTV/AlcanceTV/playlist.m3u8" },
+            { name: "Antena TV", url: "https://5ca9af4645e15.streamlock.net/grd/videogrd/playlist.m3u8" },
+            { name: "Azteca Internacional", url: "https://azt-mun.otteravision.com/azt/mun/mun.m3u8" },
+            { name: "B15", url: "https://60ed5b6d0df78.streamlock.net:1936/envio2/envio2/playlist.m3u8" },
+            { name: "Bandamax", url: "https://linear-400.frequency.stream/mt/studio/400/hls/master/playlist.m3u8" },
+            { name: "bitMe", url: "https://linear-401.frequency.stream/mt/studio/401/hls/master/playlist.m3u8" },
+            { name: "California Medios TV", url: "https://s5.mexside.net:1936/medios/medios/playlist.m3u8" },
+            { name: "Canal 5", url: "http://104.238.205.28:8989/278329_.m3u8" },
+            { name: "Canal 6 CDMX", url: "https://stitcher-ipv4.pluto.tv/v1/stitch/embed/hls/channel/652e91fd6208700008dcaf7blivestitch/master.m3u8?advertisingId={PSID}&appVersion=unknown&deviceDNT={TARGETOPT}&deviceId={PSID}&deviceLat=0&deviceLon=0&deviceMake=samsung&deviceModel=samsung&deviceType=samsung-tvplus&deviceVersion=unknown&embedPartner=samsung-tvplus&profileFloor=&profileLimit=&profilesFromStream=true&samsung_app_domain={APP_DOMAIN}&samsung_app_name={APP_NAME}&us_privacy=1YNY" },
+            { name: "Canal 10 Chiapas", url: "https://5ca9af4645e15.streamlock.net/chiapas/videochiapas/playlist.m3u8" },
+            { name: "Canal 10 Durango", url: "https://5e50264bd6766.streamlock.net/canal10durango/videocanal10durango/playlist.m3u8" },
+            { name: "ILCE Canal 15 Summa Sabres", url: "https://live-ilce.ovp-vivaro.digital/ovp-origin-abr/ngrp:6359ef999f3fb_all/playlist.m3u8" },
+            { name: "Canal 26 Aguascalientes", url: "https://60417ddeaf0d9.streamlock.net/telemetrika3/smil:telemetrika3.smil/playlist.m3u8" },
+            { name: "Canal 33 Tijuana", url: "https://5f2c1b0d880e5.streamlock.net/canal33tijuana/videocanal33tijuana/playlist.m3u8" },
+            { name: "Canal 37 San Juan de los Lagos", url: "https://stream.oursnetworktv.com/latin/encoder80/playlist.m3u8" },
+            { name: "Canal Catorce", url: "https://s5.mexside.net:1936/canal14/canal14/playlist.m3u8" },
+            { name: "Canal del Congreso 45.1", url: "https://edgeplay.canaldelcongreso.gob.mx/live_sd1/smil:canal-sd1.smil/playlist.m3u8" },
+            { name: "Canal del Congreso 45.2", url: "https://edgeplay.canaldelcongreso.gob.mx/live_sd2/smil:canal-sd2.smil/playlist.m3u8" },
+            { name: "Canal Ocho TV", url: "https://ssh101.bozztv.com/ssh101/ochotv/playlist.m3u8" },
+            { name: "Canal Parlamento del Congreso de Jalisco", url: "https://60417ddeaf0d9.streamlock.net/srtc/smil:srtc.smil/playlist.m3u8" },
+            { name: "Capital 21", url: "https://streamingc21.cdmx.gob.mx/capital21/stream.m3u8" },
+            { name: "CNR Televisión", url: "https://stream.oursnetworktv.com/latin/cnrtelevision/playlist.m3u8" },
+            { name: "Conecta TV", url: "https://stream8.mexiserver.com:19360/conectatvx/conectatvx.m3u8" },
+            { name: "CorTV", url: "https://stream.oursnetworktv.com/latin/encoder29/playlist.m3u8" },
+            { name: "De Película", url: "https://linear-354.frequency.stream/mt/studio/354/hls/master/playlist.m3u8" },
+            { name: "De Película Plus", url: "https://linear-404.frequency.stream/mt/studio/404/hls/master/playlist.m3u8" },
+            { name: "DiezTV Encarnación", url: "https://stream.oursnetworktv.com/latin/encoder87/playlist.m3u8" },
+            { name: "Distrito Comedia", url: "https://linear-405.frequency.stream/mt/studio/405/hls/master/playlist.m3u8" },
+            { name: "Eclipse TV", url: "https://5caf24a595d94.streamlock.net:1937/djkuxtvfah/djkuxtvfah/playlist.m3u8" },
+            { name: "El 15 TV", url: "https://stream.oursnetworktv.com/latin/encoder32/playlist.m3u8" },
+            { name: "Expresa TV", url: "https://5ca9af4645e15.streamlock.net/teleradio/smil:teleradio.smil/playlist.m3u8" },
+            { name: "Foro TV", url: "https://channel02-notusa.akamaized.net/hls/live/2023914/event01/index.m3u8" },
+            { name: "Fox Sports", url: "https://ott.udptv.com/stream/udptv/foxsports/master.m3u8?p=eeaf011ae6d8cdbf0200cc0234f54fdc95d7b5b158d22258efd49d7e36275c7a&u=discord.gg/civ3" },
+            { name: "Fox Sports Premium", url: "https://live20.bozztv.com/akamaissh101/ssh101/foxsports/playlist.m3u8" },
+            { name: "GikTVMx", url: "https://pistream.ddns.net/hls/stream.m3u8" },
+            { name: "Golden Edge Panregional", url: "https://linear-407.frequency.stream/mt/studio/407/hls/master/playlist.m3u8" },
+            { name: "Golden Multiplex", url: "https://linear-409.frequency.stream/mt/studio/409/hls/master/playlist.m3u8" },
+            { name: "Golden Plus", url: "https://linear-410.frequency.stream/dist/vix/410/hls/master/playlist.m3u8" },
+            { name: "Golden Premier", url: "https://linear-411.frequency.stream/dist/vix/411/hls/master/playlist.m3u8" },
+            { name: "IERTBCS Canal 8 La Paz", url: "https://60ed5b6d0df78.streamlock.net:1936/iertbcs/iertbcs/playlist.m3u8" },
+            { name: "IMRyT Morelos TV", url: "https://stream8.mexiserver.com:1936/morelostv/morelostv/playlist.m3u8" },
+            { name: "Info TV 9", url: "https://stream.oursnetworktv.com/latin/encoder25/playlist.m3u8" },
+            { name: "ITV Deportes", url: "https://thm-it-roku.otteravision.com/thm/it/it.m3u8" },
+            { name: "Jalisco TV", url: "https://5fa5de1a545ae.streamlock.net/sisjalisciense/sisjalisciense/playlist.m3u8" },
+            { name: "Justicia TV", url: "https://live-scjn.ovp-vivaro.digital/ovp-origin/638a22b47746d/playlist.m3u8" },
+            { name: "La Imagen de Tierra Caliente", url: "https://stream.oursnetworktv.com/latin/encoder82/playlist.m3u8" },
+            { name: "La Luperrona Ciudad Guzmán", url: "https://stream.oursnetworktv.com/radio/luperrongdgzman/playlist.m3u8" },
+            { name: "La Luperrona Colima", url: "https://stream.oursnetworktv.com/radio/luperrona415/playlist.m3u8" },
+            { name: "La Luperrona Ocotlán", url: "https://stream.oursnetworktv.com/radio/luperronaocotlan/playlist.m3u8" },
+            { name: "La Ranchera de Cuauhtémoc 89.7 FM", url: "https://5fa5de1a545ae.streamlock.net/8010/8010/playlist.m3u8" },
+            { name: "La Voz Grupera TV", url: "https://cloudvideo.servers10.com:8081/8128/index.m3u8" },
+            { name: "Las Estrellas", url: "https://channel01-onlymex.akamaized.net/hls/live/2022749/event01/index.m3u8" },
+            { name: "Las Estrellas +1", url: "https://linear-414.frequency.stream/mt/studio/414/hls/master/playlist.m3u8" },
+            { name: "Las Estrellas +2", url: "https://linear-415.frequency.stream/mt/studio/415/hls/master/playlist.m3u8" },
+            { name: "Lobo TV", url: "https://5ca3e84a76d30.streamlock.net/tvlobo/videotvlobo/playlist.m3u8" },
+            { name: "Los Altos Televisión", url: "https://stream.oursnetworktv.com/latin/encoder1/playlist.m3u8" },
+            { name: "Mayavisión", url: "https://www.amixtv.com:8081/mayavision/index.m3u8" },
+            { name: "Meganoticias MX", url: "https://pctv-meganoticias-1-mx.tcl.wurl.tv/playlist.m3u8" },
+            { name: "Mexiquense TV", url: "https://5e50264bd6766.streamlock.net/mexiquense/videomexiquense/playlist.m3u8" },
+            { name: "Milenio Television", url: "https://stitcher-ipv4.pluto.tv/v1/stitch/embed/hls/channel/652e922db4b047000825f975livestitch/master.m3u8?advertisingId={PSID}&appVersion=unknown&deviceDNT={TARGETOPT}&deviceId={PSID}&deviceLat=0&deviceLon=0&deviceMake=samsung&deviceModel=samsung&deviceType=samsung-tvplus&deviceVersion=unknown&embedPartner=samsung-tvplus&profileFloor=&profileLimit=&profilesFromStream=true&samsung_app_domain={APP_DOMAIN}&samsung_app_name={APP_NAME}&us_privacy=1YNY" },
+            { name: "MiSURtv", url: "https://stream8.mexiserver.com:1936/misurtv/misurtv/playlist.m3u8" },
+            { name: "Monte Maria", url: "https://616eee1852d6c.streamlock.net/live/myStream/playlist.m3u8" },
+            { name: "MVS TV", url: "https://mvs.daioncdn.net/mvstv/mvstv.m3u8?app=web" },
+            { name: "Nayarit Comunica", url: "https://live.iplanay.gob.mx/hls/nayarittv.m3u8" },
+            { name: "NMás", url: "https://channel07-notusa.akamaized.net/hls/live/2036971/event01/index.m3u8" },
+            { name: "NMás Media", url: "https://channel04-notusa.akamaized.net/hls/live/2029754-b/event01/index.m3u8" },
+            { name: "NNVeracruz", url: "https://s.emisoras.tv:8081/nnveracruz/index.m3u8" },
+            { name: "NRT México Internacional", url: "https://59e88b197fb16.streamlock.net:4443/live/canal24/playlist.m3u8" },
+            { name: "NRT México Región Centro", url: "https://59e88b197fb16.streamlock.net:4443/live/canal4/playlist.m3u8" },
+            { name: "NRT México Región Sureste", url: "https://59e88b197fb16.streamlock.net:4443/live/canal6/playlist.m3u8" },
+            { name: "Nueve TV San Luís Potosí", url: "https://5ca9af4645e15.streamlock.net/nuevetv/videonuevetv/.m3u8" },
+            { name: "Ola Grupera", url: "https://s.emisoras.tv:8081/olagruperamx/index.m3u8" },
+            { name: "Once México", url: "https://vivo.canaloncelive.tv/alivepkgr3/ngrp:cepro_all/playlist.m3u8" },
+            { name: "Presumiendo México", url: "https://5ca39be538307.streamlock.net/telemetrika/smil:telemetrika.smil/playlist.m3u8" },
+            { name: "PSN", url: "https://srspsn.live/live/livestream.m3u8" },
+            { name: "Quiero TV", url: "https://stream.oursnetworktv.com/latin/encoder12/playlist.m3u8" },
+            { name: "Radio y Televisión Budokan", url: "https://cp.panelchs.com:1936/8016/8016/playlist.m3u8" },
+            { name: "Raly TV", url: "https://cloudvideo.servers10.com:8081/8072/index.m3u8" },
+            { name: "RCG TV", url: "https://video1.getstreamhosting.com:1936/8172/8172/playlist.m3u8" },
+            { name: "Romanza+ Africa", url: "https://origin3.afxp.telemedia.co.za/PremiumFree/romanza/playlist.m3u8" },
+            { name: "RTG", url: "https://5e50264bd6766.streamlock.net/rtg/videortg/playlist.m3u8" },
+            { name: "RTQ Queretaro", url: "https://59d39900ebfb8.streamlock.net/rytqrolive/rytqrolive/chunklist.m3u8" },
+            { name: "Señal España (XHUNES-TDT)", url: "https://tv91.hostingnuclear.com:19360/xhunestv/xhunestv.m3u8" },
+            { name: "Síntesis TV", url: "https://raw.githubusercontent.com/azgaresncf/strm2hls/main/streams/sintesis_tv.m3u8" },
+            { name: "SIPSE TV 8.1", url: "https://webprod.sipse.com.mx:8080/show/merida.m3u8" },
+            { name: "SIPSE TVCUN 8.1", url: "https://webprod.sipse.com.mx:8080/show/tvcun.m3u8" },
+            { name: "Sistema Michoacano de TV", url: "https://60ed5b6d0df78.streamlock.net:1936/enlinea/enlinea/playlist.m3u8" },
+            { name: "SQCS Canal 4", url: "https://5fa5de1a545ae.streamlock.net/4982/4982/playlist.m3u8" },
+            { name: "SQCS Canal 4", url: "https://video0.rogohosting.com:19360/4982/4982.m3u8" },
+            { name: "TELE 4 Ojocaliente", url: "https://stream.oursnetworktv.com/latin/encoder53/playlist.m3u8" },
+            { name: "Telehit", url: "http://45.175.139.194:8000/play/62" },
+            { name: "Teleplay Sureste", url: "https://teleplay.mediaflix.istream.mx/livestream/teleplay/livehd/playlist.m3u8" },
+            { name: "Teleplay Sureste", url: "https://teleplay.mediaflix.istream.mx/livestream/teleplay/livesd/playlist.m3u8" },
+            { name: "TRC Televisión", url: "https://stream.oursnetworktv.com/latin/SRTC/playlist.m3u8" },
+            { name: "TUDN México", url: "http://190.61.102.67:2000/play/a08j/index.m3u8" },
+            { name: "Turistik TV", url: "https://5fa5de1a545ae.streamlock.net/8030/8030/.m3u8" },
+            { name: "TV5 Tu Canal", url: "https://stream.oursnetworktv.com/latin/encoder48/playlist.m3u8" },
+            { name: "TV Azteca Noreste (Info7 Monterrey)", url: "https://live.info7.mx/info7/stream.m3u8" },
+            { name: "TV BUAP", url: "https://tvenvivo.buap.mx/livestream/stream.m3u8" },
+            { name: "TV Cuatro 4.1", url: "https://5f1af61612fb5.streamlock.net/tv4/tv4.smil/.m3u8" },
+            { name: "TV Cuatro 4.2", url: "https://5f2c1b0d880e5.streamlock.net/tv42/tv42.smil/.m3u8" },
+            { name: "TV Cuatro 4.3", url: "https://5f1af61612fb5.streamlock.net/tv43/tv43.smil/.m3u8" },
+            { name: "TV Guanajuato", url: "https://stream.oursnetworktv.com/latin/tvguanajuato/playlist.m3u8" },
+            { name: "TV Independencia", url: "https://stream.oursnetworktv.com/latin/tvindependencia/playlist.m3u8" },
+            { name: "TV Libertad", url: "https://stream.oursnetworktv.com/latin/tvlibertad/playlist.m3u8" },
+            { name: "TV Lobo Durango", url: "https://5ca9af4645e15.streamlock.net/lobodurango/videolobodurango/playlist.m3u8" },
+            { name: "TV Mar La Paz", url: "https://5fc584f3f19c9.streamlock.net/tvmarlapaz/smil:tvmarlapaz.smil/playlist.m3u8" },
+            { name: "TV Mar Los Cabos", url: "https://5fc584f3f19c9.streamlock.net/tvmarloscabos/smil:tvmarloscabos.smil/playlist.m3u8" },
+            { name: "TV Mar Puerto Vallarta", url: "https://5ca3e84a76d30.streamlock.net/tvmarvallarta/videotvmarvallarta/playlist.m3u8" },
+            { name: "TV Migrante", url: "https://s6.mexside.net:1936/migrantetv/migrantetv/playlist.m3u8" },
+            { name: "TV Nuevo León Canal 28 (XHMNL-TDT)", url: "https://s5.mexside.net:1936/canal28/canal28/playlist.m3u8" },
+            { name: "TV San Luis", url: "https://stream.oursnetworktv.com/latin/sanluistv/playlist.m3u8" },
+            { name: "TV UJAT (XHUJAT-TDT)", url: "https://5e50264bd6766.streamlock.net/ujat/videoujat/playlist.m3u8" },
+            { name: "TVMás", url: "https://60417ddeaf0d9.streamlock.net/telemetrika3/telemetrika3.smil/.m3u8" },
+            { name: "TVP Culiacán", url: "https://5ca3e84a76d30.streamlock.net/gpacifico1/smil:gpculiacan.smil/playlist.m3u8" },
+            { name: "TVP Los Mochis", url: "https://5ca3e84a76d30.streamlock.net/gpacifico2/mochis.smil/playlist.m3u8" },
+            { name: "TVP Mazatlán", url: "https://5ca3e84a76d30.streamlock.net/gpacifico4/smil:mazatlan.smil/playlist.m3u8" },
+            { name: "TVP Obregón", url: "https://5ca3e84a76d30.streamlock.net/gpacifico3/obregon.smil/playlist.m3u8" },
+            { name: "TVT Tabasco", url: "https://5e50264bd6766.streamlock.net/tabasco/videotabasco/playlist.m3u8" },
+            { name: "UDG TV Canal 44", url: "https://d1sx1b16qowo88.cloudfront.net/out/v1/c278fcc434d1437eb31ff105c6b4a538/index.m3u8" },
+            { name: "UMTV", url: "https://60417ddeaf0d9.streamlock.net/montemorelos/videomontemorelos/playlist.m3u8" },
+            { name: "Unison TV", url: "https://stream.unison.mx/hls/unisontvatem.m3u8" },
+            { name: "VB Media TV", url: "https://capomo01-enitv.eninetworks.com/locales_vbmedia_publico/index.m3u8" },
+            { name: "Veracruz Multimedios TV", url: "https://stream.oursnetworktv.com/latin/VeracruZMulTimedios/playlist.m3u8" },
+            { name: "Vision Televisión", url: "https://cloudvideo.servers10.com:8081/8016/index.m3u8" },
+            { name: "ViX Jajaja", url: "https://d1f3q72l8uy8ur.cloudfront.net/dist/samsungtv/318/hls/master/playlist.m3u8" },
+            { name: "ViX Parejas", url: "https://d1f3q72l8uy8ur.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-z46pswns8dp1b-ssai-prd/dist/samsungtv/318/hls/master/playlist.m3u8" },
+            { name: "XHFGL-TDT", url: "https://stream.ontvmx.com/ontv/Wn3jgo4UYNSmwRDIev/playlist.m3u8" },
+            { name: "XHKG TV Nayarit", url: "https://stream.oursnetworktv.com/latin/encoder73/playlist.m3u8" },
+            { name: "Xti Network", url: "https://stream8.mexiserver.com:1936/xtinetwork/xtinetwork/playlist.m3u8" },
+            { name: "ZAZ", url: "https://cloud.fastchannel.es/mic/manifiest/hls/zaztv/zaztv.m3u8" }
+        ];
+
+        const video = document.getElementById('video-player');
+        const hls = new Hls();
+        const channelListContainer = document.getElementById('channel-list-container');
+        const currentChannelName = document.getElementById('current-channel-name');
+        let currentItem = null;
+
+        function renderChannelList() {
+            let htmlContent = '';
+            channels.forEach((channel, index) => {
+                // Utilizaremos un data-index para identificar el canal
+                htmlContent += `
+                    <div class="channel-item" data-index="${index}" onclick="loadChannel(this, ${index})">
+                        ${channel.name}
+                        <span class="channel-info">Stream HLS</span>
+                    </div>
+                `;
+            });
+            channelListContainer.innerHTML = htmlContent;
+        }
+
+        function loadChannel(item, index) {
+            const channel = channels[index];
+            const url = channel.url;
+            const name = channel.name;
+            
+            currentChannelName.textContent = name;
+            
+            // 1. Manejo de la clase activa (rojo)
+            if (currentItem) {
+                currentItem.classList.remove('active');
+            }
+            item.classList.add('active');
+            currentItem = item;
+
+            // 2. Limpiar reproductor anterior
+            if (hls.media) {
+                hls.destroy(); // Destruir la instancia anterior de hls.js
+                // Se debe crear una nueva instancia cada vez para asegurar la limpieza total
+            }
+            // Crear nueva instancia de Hls.js
+            const newHls = new Hls();
+            
+            // 3. Cargar y reproducir el stream
+            if (url.endsWith('.m3u8') || url.includes('.m3u8')) {
+                // Si es HLS, usar la librería
+                if (Hls.isSupported()) {
+                    newHls.attachMedia(video);
+                    newHls.on(Hls.Events.MEDIA_ATTACHED, function () {
+                        newHls.loadSource(url);
+                        newHls.on(Hls.Events.MANIFEST_PARSED, function () {
+                            video.play();
+                        });
+                        // Manejo de errores de red o carga
+                        newHls.on(Hls.Events.ERROR, function (event, data) {
+                            if (data.fatal) {
+                                console.error(`Error HLS fatal: ${data.details}`, data);
+                                currentChannelName.textContent = `❌ ERROR FATAL: ${name} (Intenta otro)`;
+                                newHls.destroy();
+                            }
+                        });
+                    });
+                } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                    // Si el navegador soporta HLS nativo (iOS/Safari)
+                    video.src = url;
+                    video.addEventListener('loadedmetadata', function () { video.play(); });
+                } else {
+                    currentChannelName.textContent = `❌ ERROR: Tu navegador no soporta HLS.`;
+                }
+            } else {
+                // Para otros formatos (que son pocos en tu lista, pero es buena práctica)
+                video.src = url;
+                video.play().catch(e => {
+                    console.error("Error al intentar reproducir el stream:", e);
+                    currentChannelName.textContent = `⚠️ ADVERTENCIA: Error al iniciar ${name} (Verifica URL)`;
+                });
+            }
+        }
+        
+        // Inicializar la aplicación: 
+        // 1. Renderizar la lista en el DOM
+        // 2. Cargar el primer canal.
+        document.addEventListener('DOMContentLoaded', function() {
+            renderChannelList();
+            const firstChannel = document.querySelector('.channel-item');
+            if (firstChannel) {
+                // Obtener el índice y disparar la carga del primer canal
+                const firstIndex = parseInt(firstChannel.getAttribute('data-index'));
+                loadChannel(firstChannel, firstIndex);
+            }
+        });
+
+    </script>
+</body>
+</html>
